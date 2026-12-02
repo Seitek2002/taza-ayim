@@ -13,6 +13,11 @@ const localApi = process.env.CONTENT_API_ORIGIN
 const nextConfig: NextConfig = {
   output: 'standalone',
   reactCompiler: true,
+  experimental: {
+    // Своя страница 404 для неизвестных адресов (src/app/global-not-found.tsx):
+    // корневой layout внутри [lang], и без этого Next показывал системную 404
+    globalNotFound: true,
+  },
   // experimental.inlineCss проверяли — хуже: Next кладёт CSS в HTML дважды
   // (<style> + RSC-payload), HTML растёт 25 → 44 КБ gzip, мобильный FCP/SI хуже.
   images: {

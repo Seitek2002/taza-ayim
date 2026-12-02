@@ -49,22 +49,28 @@ export async function generateStaticParams() {
   return slugs.map((slug) => ({ slug }));
 }
 
+/** Страница и остальные услуги; null — такой страницы нет (тогда 404). */
 async function loadPage(lang: Lang, slug: string) {
   // Язык проверяем сами: здесь dynamicParams = true, и Next пропустит любой
   // первый сегмент (middleware отсекает почти всё, кроме адресов с точкой)
-  if (!LOCALES.includes(lang)) notFound();
+  if (!LOCALES.includes(lang)) return null;
   const pages = await getServicePages(lang);
   // API недоступен: ошибка, а не 404. Тогда Next продолжит отдавать прежнюю
   // версию страницы из кэша, и Google не решит, что страница удалена.
   if (pages === null) throw new Error('Страницы услуг недоступны');
   const page = pages.find((p) => p.slug === slug);
-  if (!page) notFound();
+  if (!page) return null;
   return { page, others: pages.filter((p) => p.slug !== slug) };
 }
 
 export async function generateMetadata({ params }: Props) {
   const { lang, slug } = await params;
-  const { page } = await loadPage(lang, slug);
+  const found = await loadPage(lang, slug);
+  // notFound() здесь не вызываем: из generateMetadata Next отдаёт 404 с
+  // пустым HTML (страница дорисовывается только в браузере). 404 отдаёт
+  // сама страница ниже — тогда HTML с [lang]/not-found.tsx приходит готовым.
+  if (!found) return { title: 'Страница не найдена — Таза Айым' };
+  const { page } = found;
   return pageMetadata({
     lang,
     path: page.path,
@@ -103,10 +109,11 @@ function Fact({
 
 export default async function ServicePage({ params }: Props) {
   const { lang, slug } = await params;
-  const [t, { page, others }] = await Promise.all([
-    getDictionaryFromApi(lang),
-    loadPage(lang, slug),
-  ]);
+  // Сначала страница: при неизвестном языке словаря нет, и до него не доходим
+  const found = await loadPage(lang, slug);
+  if (!found) notFound();
+  const { page, others } = found;
+  const t = await getDictionaryFromApi(lang);
   // Отзывы — общие для всего сайта (раздел «Отзывы» в админке)
   const sections = await getSiteSections(lang, t);
   const s = t.servicePage;
